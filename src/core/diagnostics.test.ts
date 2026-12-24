@@ -41,4 +41,16 @@ describe('diagnostic rules', () => {
       'temperature-critical',
     )
   })
+
+  it('adds virtual thermal, arc-core, and catastrophic fault rules', () => {
+    expect(evaluateDiagnostics(normalSnapshot, 180, 1)[0].id).toBe(
+      'thermal-stress',
+    )
+    expect(evaluateDiagnostics(normalSnapshot, 1500, 1)[0].id).toBe(
+      'arc-core-temperature',
+    )
+    expect(evaluateDiagnostics(normalSnapshot, 10500, 1)[0].id).toBe(
+      'catastrophic-temperature',
+    )
+  })
 })

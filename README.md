@@ -23,6 +23,25 @@ designed to show how an AI-assisted transformer health sensor is structured.
 - The model is illustrative and does not represent a specific commercial
   sensor or live telemetry device.
 
+## Live thermal fault model
+
+The Thermal view contains the same live 3D transformer model used by the 3D
+Explorer. Temperature presets drive thermal stress, arc-core, and catastrophic
+fault visualization in real time.
+
+- 150–220°C: thermal stress and fire particles.
+- 1,200–10,000°C: severe arc-core effects and sparks.
+- Above 10,000°C: catastrophic explosion with fire, smoke, sparks, debris,
+  gravity, ground collision, bounce, friction, and rolling motion.
+- Fault sounds are synthesized in the browser:
+  - Thermal stress: metal-heating rumble and hiss
+  - Arc core: unstable arc tone and sparkling crackles
+  - Explosion: low-frequency boom, impact noise, and fire rumble
+- Sound is disabled until the user clicks **Enable fault sounds** because
+  browser audio policies require a user gesture.
+- The explosion uses component-specific velocities and angular momentum for
+  an Euphoria-like, game-style rigid-body presentation.
+
 ## Important scope
 
 - This project is software-only and uses illustrative AI-assisted workflows.

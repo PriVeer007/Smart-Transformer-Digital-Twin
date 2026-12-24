@@ -22,6 +22,8 @@ import {
   SlidersHorizontal,
   Sun,
   Thermometer,
+  Volume2,
+  VolumeX,
   Wind,
   Zap,
   type LucideIcon,
@@ -37,6 +39,8 @@ import {
 } from 'react'
 import { motion } from 'motion/react'
 import { getComponentInfo } from './components/componentData'
+import { getFaultStage, FAULT_STAGE_LABELS } from './core/fault'
+import { FaultAudioEngine } from './core/faultAudio'
 import {
   getSensorComponentInfo,
   SENSOR_COMPONENTS,
@@ -188,6 +192,7 @@ function ScenePanel({
     0,
     Math.min(1, (state.windingTemperatureC - 30) / 80),
   )
+  const faultStage = getFaultStage(state.windingTemperatureC)
 
   useEffect(() => {
     const handleFullscreenChange = () => {
@@ -300,6 +305,7 @@ function ScenePanel({
           cutaway={cutaway}
           showLabels={showLabels}
           thermalLevel={thermalLevel}
+          faultStage={faultStage}
           primaryVoltage={state.parameters.primaryVoltage}
           secondaryVoltage={state.parameters.secondaryVoltage}
           resetKey={resetKey}
@@ -763,8 +769,72 @@ function ElectricalView() {
 function ThermalView() {
   const state = useAppStore()
   const scenario = getScenario(state.scenarioId)
+  const faultStage = getFaultStage(state.windingTemperatureC)
+  const [soundEnabled, setSoundEnabled] = useState(false)
+  const audioEngineRef = useRef<FaultAudioEngine | null>(null)
+
+  useEffect(() => {
+    if (!soundEnabled || !audioEngineRef.current) return
+    void audioEngineRef.current.start(faultStage)
+  }, [faultStage, soundEnabled])
+
+  useEffect(
+    () => () => {
+      audioEngineRef.current?.dispose()
+    },
+    [],
+  )
+
+  const toggleFaultSound = async () => {
+    if (!audioEngineRef.current) {
+      audioEngineRef.current = new FaultAudioEngine()
+    }
+    if (soundEnabled) {
+      audioEngineRef.current.setMuted(true)
+      setSoundEnabled(false)
+      return
+    }
+    await audioEngineRef.current.activate()
+    audioEngineRef.current.setMuted(false)
+    setSoundEnabled(true)
+    await audioEngineRef.current.start(faultStage, true)
+  }
   return (
-    <div className="analysis-layout">
+    <>
+      <section className="panel thermal-live-model">
+        <SectionHeader
+          eyebrow="Live 3D fault model"
+          title="Transformer explosion view"
+          description="The same temperature control drives the 3D model in real time."
+        />
+        <ScenePanel compact />
+        <div className="thermal-fault-slider">
+          <div className="fault-slider-heading">
+            <span>Test winding temperature</span>
+            <strong>{state.windingTemperatureC.toFixed(0)} °C</strong>
+          </div>
+          <label className="range-control">
+            <input
+              type="range"
+              min="30"
+              max="12000"
+              step="10"
+              value={state.windingTemperatureC}
+              onChange={(event) =>
+                state.setWindingTemperatureC(Number(event.target.value))
+              }
+            />
+          </label>
+          <button
+            className="secondary-button fault-sound-button"
+            onClick={toggleFaultSound}
+          >
+            {soundEnabled ? <VolumeX size={15} /> : <Volume2 size={15} />}
+            {soundEnabled ? 'Mute fault sounds' : 'Enable fault sounds'}
+          </button>
+        </div>
+      </section>
+      <div className="analysis-layout">
       <section className="panel analysis-main">
         <SectionHeader
           eyebrow="Thermal model"
@@ -806,6 +876,27 @@ function ThermalView() {
           <Activity size={16} />
           Advance 60 seconds
         </button>
+        <div className="fault-test-controls">
+          <div className="fault-stage-status">
+            <span>Fault visualization</span>
+            <strong>{FAULT_STAGE_LABELS[faultStage]}</strong>
+          </div>
+          <div className="fault-preset-buttons">
+            <button onClick={() => state.setWindingTemperatureC(180)}>
+              Thermal stress · 180 °C
+            </button>
+            <button onClick={() => state.setWindingTemperatureC(1500)}>
+              Arc core · 1,500 °C
+            </button>
+            <button onClick={() => state.setWindingTemperatureC(10500)}>
+              Explosion · 10,500 °C
+            </button>
+          </div>
+          <p className="muted-copy">
+            Virtual visualization only. The test temperature does not represent
+            a physical transformer limit or an AI prediction.
+          </p>
+        </div>
         <dl className="model-constants">
           <div>
             <dt>Thermal capacity</dt>
@@ -821,7 +912,8 @@ function ThermalView() {
           </div>
         </dl>
       </aside>
-    </div>
+      </div>
+    </>
   )
 }
 
@@ -1641,6 +1733,7 @@ function App() {
         >
           {content[view]}
         </motion.div>
+        <footer className="site-credit">Built by Prithvi Veeresh</footer>
       </main>
     </div>
   )

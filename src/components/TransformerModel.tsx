@@ -2,6 +2,7 @@ import { Line } from '@react-three/drei'
 import { ThreeEvent, useFrame } from '@react-three/fiber'
 import { useEffect, useMemo, useRef } from 'react'
 import * as THREE from 'three'
+import type { FaultStage } from '../core/fault'
 
 interface ModelProps {
   selected: string
@@ -9,6 +10,7 @@ interface ModelProps {
   cutaway: boolean
   showLabels: boolean
   thermalLevel: number
+  faultStage?: FaultStage
   primaryVoltage: number
   secondaryVoltage: number
   onSelect: (id: string) => void
@@ -19,6 +21,7 @@ interface GroupProps {
   selected: string
   exploded: boolean
   offset: [number, number, number]
+  faultStage: FaultStage
   onSelect: (id: string) => void
   children: React.ReactNode
 }
@@ -28,20 +31,124 @@ function SelectableGroup({
   selected,
   exploded,
   offset,
+  faultStage,
   onSelect,
   children,
 }: GroupProps) {
   const groupRef = useRef<THREE.Group>(null)
   const innerRef = useRef<THREE.Group>(null)
+  const physicsPositionRef = useRef(new THREE.Vector3())
+  const velocityRef = useRef(new THREE.Vector3())
+  const angularVelocityRef = useRef(new THREE.Vector3())
+  const previousFaultStageRef = useRef<FaultStage>('normal')
+
+  const explosionVectors: Record<string, [number, number, number]> = {
+    base: [-2.8, -1.6, -1.8],
+    core: [0, 1.8, 0],
+    primary: [-2.8, 0.2, 0.4],
+    secondary: [2.8, 0.2, -0.4],
+    oil: [0, -0.4, -2.8],
+    tank: [0, 0.4, 3.2],
+    radiators: [3.8, 0.2, 0.4],
+    bushings: [0, 3.8, 0.4],
+    conservator: [0, 4.2, 0.2],
+    earthing: [-3.6, -1.8, 2.2],
+  }
 
   useFrame((_, delta) => {
     if (!groupRef.current || !innerRef.current) return
-    const target = exploded ? offset : [0, 0, 0]
+    const isCatastrophic = faultStage === 'catastrophic'
+    const vector = explosionVectors[id] ?? [0, 0, 0]
+    if (
+      isCatastrophic &&
+      previousFaultStageRef.current !== 'catastrophic'
+    ) {
+      const direction = new THREE.Vector3(...vector).normalize()
+      const speed = id === 'core' ? 5.2 : 7.4
+      physicsPositionRef.current.set(0, 0, 0)
+      velocityRef.current
+        .copy(direction)
+        .multiplyScalar(speed)
+        .add(
+          new THREE.Vector3(
+            id.charCodeAt(0) * 0.012,
+            id.length * 0.18,
+            id.charCodeAt(id.length - 1) * 0.011,
+          ),
+        )
+      angularVelocityRef.current.set(
+        (id.charCodeAt(0) % 5 - 2) * 1.7,
+        (id.length % 4 - 1.5) * 1.9,
+        (id.charCodeAt(id.length - 1) % 6 - 2.5) * 1.5,
+      )
+      groupRef.current.position.copy(physicsPositionRef.current)
+    }
+    previousFaultStageRef.current = faultStage
+
+    if (isCatastrophic) {
+      const physicsDelta = Math.min(delta, 0.033)
+      velocityRef.current.y -= 8.8 * physicsDelta
+      physicsPositionRef.current.addScaledVector(
+        velocityRef.current,
+        physicsDelta,
+      )
+      const groundY =
+        id === 'base'
+          ? -1.15
+          : id === 'earthing'
+            ? -1.42
+            : -1.62
+      if (physicsPositionRef.current.y < groundY) {
+        physicsPositionRef.current.y = groundY
+        if (velocityRef.current.y < 0) {
+          velocityRef.current.y *= -0.34
+          velocityRef.current.x *= 0.82
+          velocityRef.current.z *= 0.82
+          angularVelocityRef.current.multiplyScalar(0.72)
+        }
+      }
+      const rollingSpeed =
+        Math.hypot(velocityRef.current.x, velocityRef.current.z)
+      if (rollingSpeed > 0.15) {
+        angularVelocityRef.current.x =
+          -velocityRef.current.z * 0.34
+        angularVelocityRef.current.z =
+          velocityRef.current.x * 0.34
+      }
+      groupRef.current.position.copy(physicsPositionRef.current)
+      groupRef.current.rotation.x +=
+        angularVelocityRef.current.x * physicsDelta
+      groupRef.current.rotation.y +=
+        angularVelocityRef.current.y * physicsDelta
+      groupRef.current.rotation.z +=
+        angularVelocityRef.current.z * physicsDelta
+      velocityRef.current.multiplyScalar(
+        1 - Math.min(0.035, physicsDelta * 0.42),
+      )
+    } else {
+      const target = exploded ? offset : [0, 0, 0]
+      const smoothing = 1 - Math.exp(-delta * 5.5)
+      groupRef.current.position.lerp(
+        new THREE.Vector3(target[0], target[1], target[2]),
+        smoothing,
+      )
+      groupRef.current.rotation.x = THREE.MathUtils.lerp(
+        groupRef.current.rotation.x,
+        0,
+        smoothing,
+      )
+      groupRef.current.rotation.y = THREE.MathUtils.lerp(
+        groupRef.current.rotation.y,
+        0,
+        smoothing,
+      )
+      groupRef.current.rotation.z = THREE.MathUtils.lerp(
+        groupRef.current.rotation.z,
+        0,
+        smoothing,
+      )
+    }
     const smoothing = 1 - Math.exp(-delta * 5.5)
-    groupRef.current.position.lerp(
-      new THREE.Vector3(target[0], target[1], target[2]),
-      smoothing,
-    )
     const scale = THREE.MathUtils.lerp(
       innerRef.current.scale.x,
       selected === id ? 1.04 : 1,
@@ -536,12 +643,248 @@ function ThermalGradient({ level }: { level: number }) {
   )
 }
 
+type ParticleMode = 'fire' | 'sparks' | 'debris' | 'smoke'
+
+function randomBetween(min: number, max: number): number {
+  return min + Math.random() * (max - min)
+}
+
+function resetParticle(
+  mode: ParticleMode,
+  index: number,
+  positions: Float32Array,
+  velocities: Float32Array,
+  ages: Float32Array,
+) {
+  const offset = index * 3
+  if (mode === 'fire') {
+    positions[offset] = randomBetween(-2.8, 2.8)
+    positions[offset + 1] = randomBetween(-1.7, 1.8)
+    positions[offset + 2] = randomBetween(-1.6, 1.6)
+    velocities[offset] = randomBetween(-0.2, 0.2)
+    velocities[offset + 1] = randomBetween(0.7, 2.2)
+    velocities[offset + 2] = randomBetween(-0.2, 0.2)
+  } else if (mode === 'smoke') {
+    positions[offset] = randomBetween(-2.2, 2.2)
+    positions[offset + 1] = randomBetween(-1.4, 1.2)
+    positions[offset + 2] = randomBetween(-1.4, 1.4)
+    velocities[offset] = randomBetween(-0.18, 0.18)
+    velocities[offset + 1] = randomBetween(0.45, 1.15)
+    velocities[offset + 2] = randomBetween(-0.18, 0.18)
+  } else {
+    const direction = new THREE.Vector3(
+      randomBetween(-1, 1),
+      randomBetween(-0.25, 1),
+      randomBetween(-1, 1),
+    ).normalize()
+    const speed =
+      mode === 'debris' ? randomBetween(2.5, 8) : randomBetween(2, 6)
+    positions[offset] = randomBetween(-1.1, 1.1)
+    positions[offset + 1] = randomBetween(-0.8, 1.2)
+    positions[offset + 2] = randomBetween(-1.1, 1.1)
+    velocities[offset] = direction.x * speed
+    velocities[offset + 1] = direction.y * speed + (mode === 'debris' ? 2 : 0)
+    velocities[offset + 2] = direction.z * speed
+  }
+  ages[index] = 0
+}
+
+function ParticleSystem({
+  stage,
+  mode,
+  active,
+  count,
+  color,
+  size,
+}: {
+  stage: FaultStage
+  mode: ParticleMode
+  active: boolean
+  count: number
+  color: string
+  size: number
+}) {
+  const pointsRef = useRef<THREE.Points>(null)
+  const previousStageRef = useRef(stage)
+  const { positions, velocities, ages, geometry } = useMemo(() => {
+    const positions = new Float32Array(count * 3)
+    const velocities = new Float32Array(count * 3)
+    const ages = new Float32Array(count)
+    for (let index = 0; index < count; index += 1) {
+      resetParticle(mode, index, positions, velocities, ages)
+    }
+    const geometry = new THREE.BufferGeometry()
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3))
+    return { positions, velocities, ages, geometry }
+  }, [count, mode])
+
+  useEffect(
+    () => () => {
+      geometry.dispose()
+    },
+    [geometry],
+  )
+
+  useFrame((_, delta) => {
+    if (!pointsRef.current) return
+    pointsRef.current.visible = active
+    if (!active) return
+    if (previousStageRef.current !== stage) {
+      for (let index = 0; index < count; index += 1) {
+        resetParticle(mode, index, positions, velocities, ages)
+      }
+      previousStageRef.current = stage
+    }
+    const attribute = geometry.attributes.position as THREE.BufferAttribute
+    const array = attribute.array as Float32Array
+    for (let index = 0; index < count; index += 1) {
+      const offset = index * 3
+      ages[index] += delta
+      if (mode === 'debris') {
+        velocities[offset + 1] -= 4.8 * delta
+      } else if (mode === 'sparks') {
+        velocities[offset + 1] -= 2.2 * delta
+      }
+      positions[offset] += velocities[offset] * delta
+      positions[offset + 1] += velocities[offset + 1] * delta
+      positions[offset + 2] += velocities[offset + 2] * delta
+      if (
+        (mode === 'fire' && positions[offset + 1] > 4.2) ||
+        (mode === 'smoke' && positions[offset + 1] > 4.6) ||
+        (mode === 'sparks' &&
+          (positions[offset + 1] < -2.2 || ages[index] > 2.6)) ||
+        (mode === 'debris' && ages[index] > 5)
+      ) {
+        resetParticle(mode, index, positions, velocities, ages)
+      }
+      if (
+        mode === 'debris' &&
+        positions[offset + 1] < -1.75 &&
+        velocities[offset + 1] < 0
+      ) {
+        positions[offset + 1] = -1.75
+        velocities[offset + 1] *= -0.42
+        velocities[offset] *= 0.82
+        velocities[offset + 2] *= 0.82
+      }
+      array[offset] = positions[offset]
+      array[offset + 1] = positions[offset + 1]
+      array[offset + 2] = positions[offset + 2]
+    }
+    attribute.needsUpdate = true
+  })
+
+  return (
+    <points ref={pointsRef}>
+      <primitive object={geometry} attach="geometry" />
+      <pointsMaterial
+        color={color}
+        size={size}
+        sizeAttenuation
+        transparent
+        opacity={mode === 'smoke' ? 0.28 : 0.9}
+        depthWrite={false}
+        blending={THREE.AdditiveBlending}
+      />
+    </points>
+  )
+}
+
+function FaultEffects({ stage }: { stage: FaultStage }) {
+  const arcLightRef = useRef<THREE.PointLight>(null)
+  useFrame(({ clock }) => {
+    if (!arcLightRef.current) return
+    arcLightRef.current.intensity =
+      stage === 'arc-core'
+        ? 7 + Math.sin(clock.elapsedTime * 18) * 3.5
+        : stage === 'catastrophic'
+          ? 12
+          : 0
+  })
+
+  return (
+    <group>
+      {stage === 'thermal-stress' && (
+        <>
+          <mesh scale={[3.5, 3.1, 3.1]}>
+            <sphereGeometry args={[1, 32, 24]} />
+            <meshBasicMaterial
+              color="#ff6a1f"
+              transparent
+              opacity={0.065}
+              wireframe
+              depthWrite={false}
+            />
+          </mesh>
+          <pointLight position={[0, 0, 0]} color="#ff6a1f" intensity={2.8} distance={7} />
+        </>
+      )}
+      {stage === 'arc-core' && (
+        <>
+          <mesh>
+            <sphereGeometry args={[0.64, 24, 18]} />
+            <meshBasicMaterial color="#fff4cf" toneMapped={false} />
+          </mesh>
+          <pointLight
+            ref={arcLightRef}
+            position={[0, 0, 0]}
+            color="#ffb347"
+            distance={9}
+          />
+        </>
+      )}
+      {stage === 'catastrophic' && (
+        <pointLight
+          ref={arcLightRef}
+          position={[0, 0, 0]}
+          color="#ff3b30"
+          intensity={12}
+          distance={12}
+        />
+      )}
+      <ParticleSystem
+        stage={stage}
+        mode="fire"
+        active={stage !== 'normal'}
+        count={stage === 'catastrophic' ? 620 : 260}
+        color={stage === 'arc-core' ? '#fff4cf' : '#ff6a1f'}
+        size={stage === 'catastrophic' ? 0.13 : 0.09}
+      />
+      <ParticleSystem
+        stage={stage}
+        mode="sparks"
+        active={stage === 'arc-core' || stage === 'catastrophic'}
+        count={stage === 'catastrophic' ? 520 : 280}
+        color="#ffd166"
+        size={0.075}
+      />
+      <ParticleSystem
+        stage={stage}
+        mode="debris"
+        active={stage === 'catastrophic'}
+        count={520}
+        color="#9ea7ad"
+        size={0.11}
+      />
+      <ParticleSystem
+        stage={stage}
+        mode="smoke"
+        active={stage === 'catastrophic'}
+        count={300}
+        color="#62676c"
+        size={0.18}
+      />
+    </group>
+  )
+}
+
 export function TransformerModel({
   selected,
   exploded,
   cutaway,
   showLabels,
   thermalLevel,
+  faultStage = 'normal',
   primaryVoltage,
   secondaryVoltage,
   onSelect,
@@ -555,6 +898,7 @@ export function TransformerModel({
         exploded={exploded}
         offset={[0, -2.05, 0]}
         onSelect={onSelect}
+        faultStage={faultStage}
       >
         <mesh position={[0, -1.58, 0]}>
           <boxGeometry args={[5.24, 0.26, 3.58]} />
@@ -583,6 +927,7 @@ export function TransformerModel({
         exploded={exploded}
         offset={[0, 0.9, 0]}
         onSelect={onSelect}
+        faultStage={faultStage}
       >
         <CoreAssembly />
         <CoreClamp y={-1.22} />
@@ -602,6 +947,7 @@ export function TransformerModel({
         exploded={exploded}
         offset={[-1.62, 0, 0]}
         onSelect={onSelect}
+        faultStage={faultStage}
       >
         <Winding
           position={[-1.22, 0.05, 0]}
@@ -625,6 +971,7 @@ export function TransformerModel({
         exploded={exploded}
         offset={[1.62, 0, 0]}
         onSelect={onSelect}
+        faultStage={faultStage}
       >
         <Winding
           position={[1.22, 0.05, 0]}
@@ -648,6 +995,7 @@ export function TransformerModel({
         exploded={exploded}
         offset={[0, 0, -1.55]}
         onSelect={onSelect}
+        faultStage={faultStage}
       >
         <mesh position={[0, 0.05, 0]}>
           <boxGeometry args={[3.72, 2.82, 2.43]} />
@@ -674,6 +1022,7 @@ export function TransformerModel({
         exploded={exploded}
         offset={[0, 0, 2.1]}
         onSelect={onSelect}
+        faultStage={faultStage}
       >
         <TankAssembly cutaway={cutaway} thermalLevel={thermalLevel} />
         {showLabels && (
@@ -691,6 +1040,7 @@ export function TransformerModel({
         exploded={exploded}
         offset={[2.75, 0, 0]}
         onSelect={onSelect}
+        faultStage={faultStage}
       >
         <RadiatorBank thermalLevel={thermalLevel} />
         {showLabels && (
@@ -708,6 +1058,7 @@ export function TransformerModel({
         exploded={exploded}
         offset={[0, 2.35, 0]}
         onSelect={onSelect}
+        faultStage={faultStage}
       >
         <Bushing x={-1.22} highVoltage />
         <Bushing x={1.22} highVoltage={false} />
@@ -726,6 +1077,7 @@ export function TransformerModel({
         exploded={exploded}
         offset={[0, 2.75, 0]}
         onSelect={onSelect}
+        faultStage={faultStage}
       >
         <Conservator />
         {showLabels && (
@@ -743,6 +1095,7 @@ export function TransformerModel({
         exploded={exploded}
         offset={[0, -2.15, 0]}
         onSelect={onSelect}
+        faultStage={faultStage}
       >
         <mesh position={[-2.16, -1.15, 1.18]}>
           <cylinderGeometry args={[0.07, 0.07, 1.15, 24]} />
@@ -762,6 +1115,7 @@ export function TransformerModel({
       </SelectableGroup>
 
       <ThermalGradient level={thermalLevel} />
+      <FaultEffects stage={faultStage} />
     </group>
   )
 }

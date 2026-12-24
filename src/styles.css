@@ -1218,6 +1218,116 @@ input,
   margin-top: 14px;
 }
 
+.thermal-live-model {
+  margin-bottom: 16px;
+}
+
+.thermal-live-model .scene-panel {
+  min-height: 560px;
+}
+
+.thermal-fault-slider {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 11px 16px;
+  align-items: center;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.fault-slider-heading {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+}
+
+.fault-slider-heading span {
+  color: var(--muted);
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.fault-slider-heading strong {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.thermal-fault-slider .range-control {
+  margin: 0;
+}
+
+.fault-sound-button {
+  min-width: 145px;
+  padding: 9px 11px;
+  font-size: 9px;
+}
+
+.site-credit {
+  padding: 22px 42px 28px;
+  color: var(--muted);
+  font-size: 9px;
+  text-align: right;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.fault-test-controls {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.fault-stage-status {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.035);
+}
+
+.fault-stage-status span {
+  color: var(--muted);
+  font-size: 9px;
+}
+
+.fault-stage-status strong {
+  color: var(--text-primary);
+  font-size: 10px;
+}
+
+.fault-preset-buttons {
+  display: grid;
+  gap: 7px;
+}
+
+.fault-preset-buttons button {
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.025);
+  font-size: 9px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fault-preset-buttons button:hover {
+  color: var(--text-primary);
+  border-color: var(--glass-highlight);
+  background: rgba(255, 255, 255, 0.07);
+}
+
 .thermal-summary div {
   padding: 13px;
   border: 1px solid var(--border);
@@ -1842,6 +1952,19 @@ input,
 
   .equation-card {
     min-height: 220px;
+  }
+
+  .thermal-fault-slider {
+    grid-template-columns: 1fr;
+  }
+
+  .fault-sound-button {
+    width: 100%;
+  }
+
+  .site-credit {
+    padding: 18px 20px 26px;
+    text-align: center;
   }
 }
 

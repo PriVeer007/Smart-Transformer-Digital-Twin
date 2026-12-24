@@ -31,7 +31,37 @@ export function evaluateDiagnostics(
       recommendation: 'Check supply voltage and confirm the selected scenario.',
     })
   }
-  if (windingTemperatureC >= 110) {
+  if (windingTemperatureC > 10000) {
+    diagnostics.push({
+      id: 'catastrophic-temperature',
+      title: 'Catastrophic thermal failure',
+      severity: 'critical',
+      observed: `Winding temperature is ${windingTemperatureC.toFixed(1)} °C`,
+      threshold: 'Illustrative fault test: >10,000 °C',
+      reason: 'The simulated transformer has crossed the catastrophic explosion threshold.',
+      recommendation: 'Isolate the transformer and evacuate the area. This is a virtual fault visualization.',
+    })
+  } else if (windingTemperatureC >= 1200) {
+    diagnostics.push({
+      id: 'arc-core-temperature',
+      title: 'Severe fault / arc core',
+      severity: 'critical',
+      observed: `Winding temperature is ${windingTemperatureC.toFixed(1)} °C`,
+      threshold: 'Illustrative fault test: 1,200-10,000 °C',
+      reason: 'The simulated core is in a severe arc and extreme-thermal fault condition.',
+      recommendation: 'Terminate power and inspect for arc damage. This is a virtual fault visualization.',
+    })
+  } else if (windingTemperatureC >= 150) {
+    diagnostics.push({
+      id: 'thermal-stress',
+      title: 'Thermal stress condition',
+      severity: 'warning',
+      observed: `Winding temperature is ${windingTemperatureC.toFixed(1)} °C`,
+      threshold: 'Illustrative fault test: 150-220 °C',
+      reason: 'The simulated winding is under sustained thermal stress.',
+      recommendation: 'Reduce load, restore cooling, and monitor insulation condition.',
+    })
+  } else if (windingTemperatureC >= 110) {
     diagnostics.push({
       id: 'temperature-critical',
       title: 'Critical temperature',

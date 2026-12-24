@@ -16,6 +16,7 @@ import {
   type ReactNode,
 } from 'react'
 import { TransformerModel } from './TransformerModel'
+import type { FaultStage } from '../core/fault'
 
 interface SceneProps {
   selected: string
@@ -23,6 +24,7 @@ interface SceneProps {
   cutaway: boolean
   showLabels: boolean
   thermalLevel: number
+  faultStage: FaultStage
   primaryVoltage: number
   secondaryVoltage: number
   resetKey: number
@@ -78,6 +80,7 @@ function SceneContent({
   cutaway,
   showLabels,
   thermalLevel,
+  faultStage,
   primaryVoltage,
   secondaryVoltage,
   onSelect,
@@ -118,6 +121,7 @@ function SceneContent({
           cutaway={cutaway}
           showLabels={showLabels}
           thermalLevel={thermalLevel}
+          faultStage={faultStage}
           primaryVoltage={primaryVoltage}
           secondaryVoltage={secondaryVoltage}
           onSelect={onSelect}

@@ -36,6 +36,7 @@ interface AppState {
   selectComponent: (id: string) => void
   toggleSimulation: () => void
   setSimulationSpeed: (speed: number) => void
+  setWindingTemperatureC: (temperatureC: number) => void
 }
 
 function derive(
@@ -240,4 +241,22 @@ export const useAppStore = create<AppState>((set, get) => ({
     set((state) => ({ simulationRunning: !state.simulationRunning })),
   setSimulationSpeed: (speed) =>
     set({ simulationSpeed: Math.max(0.25, Math.min(4, speed)) }),
+  setWindingTemperatureC: (temperatureC) => {
+    const state = get()
+    const safeTemperature = Math.max(30, Math.min(12000, temperatureC))
+    const derived = derive(
+      state.parameters,
+      state.operatingPoint,
+      state.ambientTemperatureC,
+      safeTemperature,
+    )
+    set({
+      windingTemperatureC: safeTemperature,
+      diagnostics: derived.diagnostics,
+      history: [
+        ...state.history,
+        historyPoint(state.snapshot, safeTemperature, state.history.length),
+      ].slice(-120),
+    })
+  },
 }))
