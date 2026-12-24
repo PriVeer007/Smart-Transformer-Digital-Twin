@@ -121,4 +121,4 @@ The application calculates turns ratio, rated currents, copper loss, core loss,
 total loss, output power, and efficiency. Voltage regulation is intentionally
 omitted because the required impedance data is not available.
 
-###Built by Prithvi Veeresh###
+## Built by Prithvi Veeresh
